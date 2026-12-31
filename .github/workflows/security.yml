@@ -1,0 +1,62 @@
+name: Security tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  tests:
+    name: Playwright and ZAP baseline
+    runs-on: ubuntu-latest
+    services:
+      juice-shop:
+        image: bkimminich/juice-shop:v20.5.0
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for the shop
+        run: |
+          for i in $(seq 60); do
+            curl -sf http://localhost:3000/rest/admin/application-version && break
+            sleep 2
+          done
+
+      - name: Run the security tests
+        run: npm test
+        env:
+          SHOP_URL: http://localhost:3000
+
+      - name: Upload the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+      - name: ZAP baseline scan
+        if: ${{ !cancelled() }}
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: http://localhost:3000
+          rules_file_name: .zap/rules.tsv
+          allow_issue_writing: false
+          fail_action: false
