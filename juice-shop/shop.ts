@@ -38,6 +38,10 @@ export class Shop {
     })
   }
 
+  homepage() {
+    return this.request.get('/')
+  }
+
   search(text: string) {
     return this.request.get('/rest/products/search', { params: { q: text } })
   }
